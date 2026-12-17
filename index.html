@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BreachWatch</title>
+<meta name="description" content="Check where and when your email addresses were exposed in data breaches, trace leaks to their source, and send data-deletion requests and complaints under Indian law.">
+<meta name="theme-color" content="#0a2540">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;800&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap bar">
+    <a class="brand" href="#scan"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path d="M16 2 4 7v8c0 7.5 5 13 12 15 7-2 12-7.5 12-15V7z" fill="#8fd3ff"/><path d="M10 16l4 4 8-9" stroke="#0a2540" stroke-width="3" fill="none" stroke-linecap="round"/></svg>BreachWatch</a>
+    <nav id="nav">
+      <a href="#scan">Breaches</a>
+      <a href="#trace">Trace</a>
+      <a href="#act">Requests <span id="dueBadge" class="pill" hidden></span></a>
+      <a href="#settings">Settings</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <!-- BREACHES -->
+  <section id="v-scan" class="view">
+    <div class="hero"><div class="wrap">
+      <h1>Where has your email leaked?</h1>
+      <p class="lede">Add your email addresses. BreachWatch checks the free XposedOrNot breach database. You can also add breaches you found on Have I Been Pwned yourself. Everything is stored only on this device.</p>
+      <form id="addForm" class="addrow">
+        <input id="emailIn" type="email" placeholder="you@example.com" autocomplete="email" required aria-label="Email address">
+        <button class="btn pink" type="submit">Add &amp; scan</button>
+      </form>
+      <p class="fine">Check only addresses you own or have permission to check.</p>
+    </div></div>
+    <div class="wrap">
+      <div id="summary" class="stats"></div>
+      <div class="rowhead"><h2>Your addresses</h2><button id="rescanAll" class="btn ghost">Re-scan all</button></div>
+      <div id="emails"></div>
+    </div>
+  </section>
+
+  <!-- TRACE -->
+  <section id="v-trace" class="view" hidden>
+    <div class="wrap pad">
+      <h1>Trace a leak to its source</h1>
+      <p class="lede">Breach databases tell you which company was hacked. These three tools help you find out who <em>shared or sold</em> your address.</p>
+
+      <div class="card">
+        <h2>1. Tagged sign-up addresses <span class="tag">most reliable</span></h2>
+        <p>Gmail delivers <code>you+anything@gmail.com</code> to your normal inbox. Use a different tag for every site you sign up to. If spam ever arrives at <code>you+shopx@gmail.com</code>, you know ShopX leaked or sold it. Outlook and Proton support this too.</p>
+        <form id="aliasForm" class="grid2">
+          <label>Your address<input id="aliasBase" type="email" placeholder="you@gmail.com" required></label>
+          <label>Site or company<input id="aliasSite" type="text" placeholder="e.g. Swiggy" required></label>
+          <button class="btn" type="submit">Make tagged address</button>
+        </form>
+        <div id="aliases"></div>
+      </div>
+
+      <div class="card">
+        <h2>2. Spam email inspector</h2>
+        <p>Open the suspicious email, choose <b>Show original</b> (Gmail: ⋮ menu) and paste everything here. Nothing leaves your device.</p>
+        <textarea id="hdrIn" rows="7" placeholder="Paste the full original message or headers…"></textarea>
+        <button id="hdrBtn" class="btn">Inspect</button>
+        <div id="hdrOut"></div>
+      </div>
+
+      <div class="card">
+        <h2>3. Is a password leaked?</h2>
+        <p>Uses the free Pwned Passwords service. Only the first 5 characters of a scrambled code (the SHA-1 hash) of your password are sent. The password itself never leaves this device.</p>
+        <form id="pwForm" class="addrow">
+          <input id="pwIn" type="password" placeholder="Password to check" autocomplete="off" aria-label="Password to check">
+          <button class="btn" type="submit">Check</button>
+        </form>
+        <div id="pwOut"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- REQUESTS -->
+  <section id="v-act" class="view" hidden>
+    <div class="wrap pad">
+      <h1>Requests &amp; complaints</h1>
+      <p class="lede">Deletion requests, grievances and complaints you have drafted or sent. Under Rule 5(9) of the IT (SPDI) Rules 2011, a company's grievance officer must deal with your complaint within one month. If they don't, escalate.</p>
+      <div class="chips" id="reqFilter">
+        <button data-f="all" class="chip on">All</button><button data-f="draft" class="chip">Drafts</button><button data-f="sent" class="chip">Sent</button><button data-f="overdue" class="chip">Overdue</button><button data-f="closed" class="chip">Resolved</button>
+      </div>
+      <div id="queueNote"></div>
+      <div id="reqs"></div>
+      <div class="card">
+        <h2>Where else to complain (India)</h2>
+        <ul class="links">
+          <li><b>The company's Grievance Officer.</b> Required under the IT Act and SPDI Rules. You must contact them first. Find their name and email in the company's privacy policy.</li>
+          <li><b>CERT-In</b> handles cyber-security incidents, including data breaches. Email: <code>incident@cert-in.org.in</code>. Use "Report to CERT-In" on a breach.</li>
+          <li><b>National Cyber Crime Reporting Portal:</b> <a href="https://cybercrime.gov.in" target="_blank" rel="noopener">cybercrime.gov.in</a>. Use it if leaked data was used for fraud. Helpline <b>1930</b>.</li>
+          <li><b>Data Protection Board of India</b>, set up under the DPDP Act 2023. Its user rights are being phased in. Once in force, you can complain to it online if the company doesn't respond. <a href="https://www.google.com/search?q=Data+Protection+Board+of+India+file+complaint" target="_blank" rel="noopener">Find the current portal</a></li>
+          <li><b>Adjudicating Officer (IT Secretary of your state):</b> you can claim compensation under Section 43A of the IT Act when a company's negligence leaked your sensitive data.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="v-settings" class="view" hidden>
+    <div class="wrap pad">
+      <h1>Settings</h1>
+      <div class="card">
+        <h2>Your details for letters</h2>
+        <form id="meForm" class="grid2">
+          <label>Full name<input id="meName" type="text" autocomplete="name"></label>
+          <label>City / State<input id="meCity" type="text" placeholder="Bengaluru, Karnataka"></label>
+          <label>Phone (optional)<input id="mePhone" type="tel" autocomplete="tel"></label>
+          <button class="btn" type="submit">Save</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Sending emails for you</h2>
+        <p><b>Off by default.</b> Until you turn something on, BreachWatch only drafts emails. You review them and send them yourself from Gmail or your mail app.</p>
+        <div class="toggle">
+          <label class="sw"><input type="checkbox" id="autoSend"><span></span></label>
+          <div><b>Automatically send requests for future breaches</b><br><span class="muted">When a re-scan finds a new breach, the deletion request is sent from your Gmail without asking. This only happens for companies whose privacy address you've already confirmed. You can turn it off any time.</span><div id="consentInfo" class="muted"></div></div>
+        </div>
+        <details class="setup"><summary>Connect Gmail to send emails from the app (free, one-time setup)</summary>
+          <ol>
+            <li>Go to <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">console.cloud.google.com</a> and create a project.</li>
+            <li>Turn on the <b>Gmail API</b> (APIs &amp; Services → Library).</li>
+            <li>Under <b>OAuth consent screen</b>, choose <i>External</i> and leave the app in <i>Testing</i>. Add yourself and up to 100 friends as <b>Test users</b>.</li>
+            <li>Under <b>Credentials → Create credentials → OAuth client ID</b>, choose <i>Web application</i>. Add this app's address (<span id="originHint"></span>) under <i>Authorised JavaScript origins</i>.</li>
+            <li>Paste the Client ID below.</li>
+          </ol>
+          <form id="cidForm" class="addrow"><input id="cidIn" type="text" placeholder="1234-abc.apps.googleusercontent.com" aria-label="Google OAuth Client ID"><button class="btn" type="submit">Save</button></form>
+          <p class="muted">Permission asked: <code>gmail.send</code> only. The app can send email but can never read your inbox. The access token is kept in memory only and is cleared when you close the app.</p>
+        </details>
+      </div>
+
+      <div class="card">
+        <h2>Your data</h2>
+        <p>Everything is stored on this device only. No account, no server.</p>
+        <div class="btns"><button id="exportBtn" class="btn ghost">Copy backup</button><button id="importBtn" class="btn ghost">Restore backup</button><button id="wipeBtn" class="btn danger">Erase everything</button></div>
+        <textarea id="ioBox" rows="4" hidden placeholder="Paste a backup here and press Restore again"></textarea>
+      </div>
+      <p class="fine">Breach data comes from <a href="https://xposedornot.com" target="_blank" rel="noopener">XposedOrNot</a> (free, open). To cross-check, search your address on <a href="https://haveibeenpwned.com" target="_blank" rel="noopener">Have I Been Pwned</a> and add anything missing by hand. This app gives information, not legal advice.</p>
+    </div>
+  </section>
+</main>
+
+<!-- dialogs -->
+<dialog id="dlg"><form method="dialog" id="dlgBody"></form></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
