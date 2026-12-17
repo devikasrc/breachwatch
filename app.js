@@ -86,7 +86,7 @@ function company(b) {
 }
 const ENGINES = {google: ['Google', 'https://www.google.com/search?q='], duckduckgo: ['DuckDuckGo', 'https://duckduckgo.com/?q='], bing: ['Bing', 'https://www.bing.com/search?q='], brave: ['Brave Search', 'https://search.brave.com/search?q='], ecosia: ['Ecosia', 'https://www.ecosia.org/search?q=']};
 const searchUrl = q => (ENGINES[S.settings.engine] || ENGINES.google)[1] + encodeURIComponent(q);
-const contactQuery = c => `${c} privacy email ID grievance redressal email`;
+const QUERIES = [['Privacy email', c => `${c} privacy email`], ['Grievance officer email', c => `${c} grievance officer email`]];
 
 /* ---------- letters (India) ---------- */
 function me() { const s = S.settings; return {name: s.name || '[Your full name]', city: s.city, phone: s.phone}; }
@@ -311,8 +311,9 @@ function composer(r) {
   const eng = (ENGINES[S.settings.engine] || ENGINES.google)[0];
   openDlg(`<h2>${esc(TEMPLATES[r.type].label)}</h2>
     <p class="muted">Breach: ${esc(b.name || r.breach)} · for ${esc(r.email)}</p>
-    ${r.type !== 'certin' ? `<label>Company or platform<span class="addrow"><input id="cCo" type="text" value="${esc(company(b))}"><a class="btn ghost" id="cFind" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Find their email</a></span></label>
-    <p class="muted">Searches ${esc(eng)} for "<span id="cQ"></span>". You can change the search engine in Settings.</p>` : ''}
+    ${r.type !== 'certin' ? `<label>Company or platform<input id="cCo" type="text" value="${esc(company(b))}"></label>
+    <div class="btns">${QUERIES.map(([l], i) => `<a class="btn ghost sm" data-q="${i}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Search: ${l}</a>`).join('')}</div>
+    <p class="muted">Each button searches ${esc(eng)} separately, for example "<span id="cQ"></span>". You can change the search engine in Settings.</p>` : ''}
     <label>To<input id="cTo" type="email" value="${esc(r.to)}" placeholder="grievance officer's email"></label>
     ${r.type !== 'certin' && guesses.length ? `<div class="hint">${guesses.map(g => `<button type="button" class="chip" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div>
     <p class="muted">These are common addresses, not confirmed ones. Use the address from the company's privacy policy if you can find it.</p>` : ''}
@@ -327,7 +328,7 @@ function composer(r) {
     <div class="btns"><button type="button" class="btn ghost sm" id="cMark">I sent it myself</button><button type="button" class="btn ghost sm" id="cSave">Save draft</button><button type="button" class="btn ghost sm" id="cDel">Delete</button></div>`,
   body => {
     const co = body.querySelector('#cCo');
-    const syncCo = () => { if (!co) return; const c = co.value.trim() || b.name; body.querySelector('#cQ').textContent = contactQuery(c); body.querySelector('#cFind').href = searchUrl(contactQuery(c)); };
+    const syncCo = () => { if (!co) return; const c = co.value.trim() || b.name; body.querySelector('#cQ').textContent = QUERIES[0][1](c); body.querySelectorAll('[data-q]').forEach(a => a.href = searchUrl(QUERIES[+a.dataset.q][1](c))); };
     if (co) { syncCo(); co.addEventListener('change', () => {
       const c = co.value.trim(); const bb = S.breaches[r.breach]; if (!bb || !c || c === company(bb)) return;
       const old = compName(bb); bb.company = c; r.body = r.body.split(old).join(compName(bb)); body.querySelector('#cBody').value = r.body; save(); renderAll();
