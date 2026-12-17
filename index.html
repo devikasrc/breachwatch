@@ -37,6 +37,8 @@
         <button class="btn pink" type="submit">Add &amp; scan</button>
       </form>
       <p class="fine">Check only addresses you own or have permission to check.</p>
+      <div id="community" class="community" hidden></div>
+      <p class="fine">The community numbers are shared counts only. Your addresses and results never leave this device.</p>
     </div></div>
     <div class="wrap">
       <div id="summary" class="stats"></div>
@@ -50,6 +52,21 @@
     <div class="wrap pad">
       <h1>Trace a leak to its source</h1>
       <p class="lede">Breach databases tell you which company was hacked. These three tools help you find out who <em>shared or sold</em> your address.</p>
+
+      <div class="card">
+        <h2>How far does your exposure go?</h2>
+        <p>Breach databases only list <i>what kinds</i> of data leaked. To see the real extent, check each of these. All are free and official.</p>
+        <ol class="links">
+          <li><b>Websites captured by malware:</b> on <a href="https://haveibeenpwned.com" target="_blank" rel="noopener">Have I Been Pwned</a>, use "Notify me" to verify your address. Your free dashboard then lists the websites your email appeared with in stealer logs.</li>
+          <li><b>Has someone got into your email?</b> Run the <a href="https://myaccount.google.com/security-checkup" target="_blank" rel="noopener">Google Security Checkup</a> and look at "Your devices" and "Recent security activity". In Gmail on a computer, "Details" at the bottom right of the inbox shows recent sign-ins and their IP addresses.</li>
+          <li><b>Social media:</b> in the Meta <a href="https://accountscenter.facebook.com/password_and_security" target="_blank" rel="noopener">Accounts Center → Password and security</a>, check where you're logged in and recent emails from Meta (for Facebook and Instagram). On X, LinkedIn and others, check Settings → Security → Sessions.</li>
+          <li><b>What a company holds about you:</b> download your data (<a href="https://takeout.google.com" target="_blank" rel="noopener">Google Takeout</a>, Meta's "Download your information"). For any other company, use "Ask what they hold" on its breach. That sends a legal request for a summary of your data.</li>
+          <li><b>SIM cards in your name:</b> <a href="https://sancharsaathi.gov.in" target="_blank" rel="noopener">Sanchar Saathi</a> → "Know your mobile connections" lists every SIM issued on your ID. Report any you don't recognise.</li>
+          <li><b>Aadhaar use:</b> on <a href="https://myaadhaar.uidai.gov.in" target="_blank" rel="noopener">myAadhaar</a>, check your Authentication History. Lock your biometrics there too.</li>
+          <li><b>Loans or cards opened in your name:</b> get your free yearly credit report from <a href="https://www.cibil.com" target="_blank" rel="noopener">CIBIL</a> (Experian, Equifax and CRIF also offer one free report a year).</li>
+        </ol>
+        <p class="muted">Paid "dark web search" sites claim to show actual leaked records. Many are unverified or trade in stolen data, so BreachWatch doesn't use them.</p>
+      </div>
 
       <div class="card">
         <h2>1. Tagged sign-up addresses <span class="tag">most reliable</span></h2>
@@ -117,6 +134,12 @@
           <label>Phone (optional)<input id="mePhone" type="tel" autocomplete="tel"></label>
           <button class="btn" type="submit">Save</button>
         </form>
+      </div>
+
+      <div class="card">
+        <h2>Search engine</h2>
+        <p>Used by "Find their email" when you look up a company's privacy or grievance address.</p>
+        <select id="engine" aria-label="Search engine"><option value="google">Google</option><option value="duckduckgo">DuckDuckGo</option><option value="bing">Bing</option><option value="brave">Brave Search</option><option value="ecosia">Ecosia</option></select>
       </div>
 
       <div class="card">

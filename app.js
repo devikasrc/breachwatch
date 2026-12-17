@@ -11,7 +11,7 @@ const today = () => new Date().toLocaleDateString('en-IN', {day:'numeric', month
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /* ---------- state ---------- */
-const blank = () => ({emails: [], breaches: {}, requests: [], aliases: [], contacts: {}, settings: {name:'', city:'', phone:'', autoSend:false, consentAt:null, clientId:''}});
+const blank = () => ({emails: [], breaches: {}, requests: [], aliases: [], contacts: {}, settings: {name:'', city:'', phone:'', autoSend:false, consentAt:null, clientId:'', engine:'google'}});
 let S;
 try { S = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY)) || {}); S.settings = Object.assign(blank().settings, S.settings); }
 catch { S = blank(); }
@@ -73,11 +73,25 @@ function severity(b) {
   return {lvl: 'Low', cls: 'ok'};
 }
 const yearOf = b => (String(b.date).match(/\d{4}/) || [''])[0];
+const STEALER = /stealer|txtbase|infostealer|\blogs?\b.*(alien|telegram)|alien.*logs?/i;
+const AGG = /stealer|txtbase|combo|collection\s*#|compil|scrap|anti.?public|exploit\.?in|naz\.?api|synthient|telegram|paste|dump|leak.?(list|database)|cit0day/i;
+const isAggregate = b => !b.manual && (!b.domain || AGG.test(b.name + ' ' + (b.details || '')));
+function company(b) {
+  if (b.company) return b.company;
+  if (b.manual || !b.domain) return b.name;
+  const n = b.name.replace(/[\s_-]*\(?(19|20)\d{2}\)?\s*$/, '').trim();
+  const label = b.domain.replace(/^www\./, '').split('.')[0];
+  if (n && n.replace(/\W/g, '').toLowerCase().startsWith(label.replace(/\W/g, '').toLowerCase().slice(0, 4))) return n;
+  return label ? label[0].toUpperCase() + label.slice(1) : b.name;
+}
+const ENGINES = {google: ['Google', 'https://www.google.com/search?q='], duckduckgo: ['DuckDuckGo', 'https://duckduckgo.com/?q='], bing: ['Bing', 'https://www.bing.com/search?q='], brave: ['Brave Search', 'https://search.brave.com/search?q='], ecosia: ['Ecosia', 'https://www.ecosia.org/search?q=']};
+const searchUrl = q => (ENGINES[S.settings.engine] || ENGINES.google)[1] + encodeURIComponent(q);
+const contactQuery = c => `${c} privacy email ID grievance redressal email`;
 
 /* ---------- letters (India) ---------- */
 function me() { const s = S.settings; return {name: s.name || '[Your full name]', city: s.city, phone: s.phone}; }
 function signOff(email) { const m = me(); return `\n\nYours faithfully,\n${m.name}\nEmail: ${email}${m.phone ? '\nPhone: ' + m.phone : ''}${m.city ? '\n' + m.city : ''}`; }
-function compName(b) { return b.name + (b.domain ? ` (${b.domain})` : ''); }
+function compName(b) { return company(b) + (b.domain ? ` (${b.domain})` : ''); }
 
 const TEMPLATES = {
   deletion: {
@@ -129,6 +143,29 @@ Please complete the erasure and send me written confirmation within 7 days. If y
 • file a complaint with the Data Protection Board of India under the Digital Personal Data Protection Act, 2023.
 
 This letter may be used as evidence of my attempt to resolve the matter with you first.${signOff(email)}`
+  },
+  access: {
+    label: 'Ask what data they hold',
+    subject: (b, email) => `Request for a summary of my personal data – ${email}`,
+    body: (b, email) => `To,
+The Grievance Officer / Data Protection Officer
+${compName(b)}
+
+Date: ${today()}
+
+Subject: Request for a summary of the personal data you hold about me
+
+Dear Sir/Madam,
+
+I hold, or held, an account with you under the email address ${email}. Under Section 11 of the Digital Personal Data Protection Act, 2023, and Rule 5 of the IT (SPDI) Rules, 2011, please send me:
+
+1. A copy or summary of all personal data you hold that is linked to ${email} or to my name and phone number. This includes profile details, contact details, order and payment history, location data, device and IP logs, messages, and any inferences or profiles you have built.
+2. The purposes for which you process each category of data.
+3. The names of every company or person you have shared my data with, or sold it to, and what was shared.
+4. How long you keep each category of data.
+5. Whether any of my data was involved in a security incident, and if so, the details.
+
+Please reply within one month, as Rule 5(9) of the SPDI Rules requires.${signOff(email)}`
   },
   certin: {
     label: 'Report to CERT-In',
@@ -230,6 +267,7 @@ async function gmailSend(r) {
   if (!res.ok) throw new Error('Gmail refused to send (' + res.status + ').');
 }
 function markSent(r, via) {
+  counter('requests', true);
   r.status = 'sent'; r.sentAt = Date.now(); r.via = via; r.dueAt = r.sentAt + 30 * DAY;
   const dom = S.breaches[r.breach]?.domain;
   if (dom && r.to && r.type !== 'certin') S.contacts[dom] = r.to;
@@ -239,7 +277,7 @@ function markSent(r, via) {
 /* auto-send on new detections — only with prior consent and a confirmed address */
 async function handleNewDetections(e, names) {
   for (const n of names) {
-    if (S.requests.some(r => r.breach === n && r.email === e.addr && r.type === 'deletion')) continue;
+    if (isAggregate(S.breaches[n] || {}) || S.requests.some(r => r.breach === n && r.email === e.addr && r.type === 'deletion')) continue;
     const r = draftRequest('deletion', n, e.addr, {fields: {auto: true}});
     if (S.settings.autoSend && S.settings.consentAt && r.to && S.settings.clientId) {
       try { await gmailSend(r); markSent(r, 'auto (Gmail)'); toast(`Deletion request sent to ${r.to}`); }
@@ -270,12 +308,14 @@ function consentDialog(r) {
 function composer(r) {
   const b = S.breaches[r.breach] || {};
   const guesses = b.domain ? ['privacy', 'grievance', 'dpo', 'support'].map(p => `${p}@${b.domain}`) : [];
-  const findUrl = `https://www.google.com/search?q=${encodeURIComponent(`${b.domain || b.name} privacy policy grievance officer email`)}`;
+  const eng = (ENGINES[S.settings.engine] || ENGINES.google)[0];
   openDlg(`<h2>${esc(TEMPLATES[r.type].label)}</h2>
-    <p class="muted">${esc(b.name || r.breach)} · for ${esc(r.email)}</p>
+    <p class="muted">Breach: ${esc(b.name || r.breach)} · for ${esc(r.email)}</p>
+    ${r.type !== 'certin' ? `<label>Company or platform<span class="addrow"><input id="cCo" type="text" value="${esc(company(b))}"><a class="btn ghost" id="cFind" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Find their email</a></span></label>
+    <p class="muted">Searches ${esc(eng)} for "<span id="cQ"></span>". You can change the search engine in Settings.</p>` : ''}
     <label>To<input id="cTo" type="email" value="${esc(r.to)}" placeholder="grievance officer's email"></label>
-    ${r.type !== 'certin' ? `<div class="hint">${guesses.map(g => `<button type="button" class="chip" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div>
-    <p class="muted">These are common addresses, not confirmed ones. Check the company's privacy policy for the Grievance Officer's email. <a href="${esc(findUrl)}" target="_blank" rel="noopener">Search for it</a></p>` : ''}
+    ${r.type !== 'certin' && guesses.length ? `<div class="hint">${guesses.map(g => `<button type="button" class="chip" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div>
+    <p class="muted">These are common addresses, not confirmed ones. Use the address from the company's privacy policy if you can find it.</p>` : ''}
     <label>Subject<input id="cSub" type="text" value="${esc(r.subject)}"></label>
     <label>Message<textarea id="cBody" rows="12">${esc(r.body)}</textarea></label>
     <div class="btns">
@@ -286,6 +326,12 @@ function composer(r) {
     </div>
     <div class="btns"><button type="button" class="btn ghost sm" id="cMark">I sent it myself</button><button type="button" class="btn ghost sm" id="cSave">Save draft</button><button type="button" class="btn ghost sm" id="cDel">Delete</button></div>`,
   body => {
+    const co = body.querySelector('#cCo');
+    const syncCo = () => { if (!co) return; const c = co.value.trim() || b.name; body.querySelector('#cQ').textContent = contactQuery(c); body.querySelector('#cFind').href = searchUrl(contactQuery(c)); };
+    if (co) { syncCo(); co.addEventListener('change', () => {
+      const c = co.value.trim(); const bb = S.breaches[r.breach]; if (!bb || !c || c === company(bb)) return;
+      const old = compName(bb); bb.company = c; r.body = r.body.split(old).join(compName(bb)); body.querySelector('#cBody').value = r.body; save(); renderAll();
+    }); co.addEventListener('input', syncCo); }
     const sync = () => { r.to = body.querySelector('#cTo').value.trim(); r.subject = body.querySelector('#cSub').value; r.body = body.querySelector('#cBody').value; body.querySelector('#cGmail').href = gmailLink(r); body.querySelector('#cMail').href = mailtoLink(r); save(); };
     sync(); body.addEventListener('input', sync);
     body.querySelectorAll('[data-g]').forEach(c => c.onclick = () => { body.querySelector('#cTo').value = c.dataset.g; sync(); });
@@ -330,6 +376,9 @@ function addManual(email) {
 /* ---------- render: breaches ---------- */
 function sourceTrace(b, email) {
   const lines = [];
+  if (STEALER.test(b.name + ' ' + (b.details || ''))) return `<div><b>Origin: malware on a device, not a company.</b> "Stealer logs" are data taken by malware (an infostealer) running on a computer or phone you used. The malware copies passwords saved in the browser, cookies and autofill data, and the logs are then sold or shared on Telegram. No company was hacked, so there's no company to send a deletion request to.</div>
+    <div><b>What to do:</b> scan your devices with antivirus software. Change every password that was saved in your browser, starting with email, banking and UPI apps. Sign out of all sessions (Google: Security → Your devices). Turn on 2-step verification. To see <i>which websites</i> were captured with your email, verify your address on Have I Been Pwned. Its free dashboard lists them.</div>`;
+  if (isAggregate(b)) return `<div><b>Origin: a compiled list, not one company.</b> "${esc(b.name)}" combines data from many older breaches and scrapes. You can't trace it to one source from this alone. Look at the other breaches listed for this address: the true source is usually among them.</div><div><b>What to do:</b> change any password you reused, and turn on 2-step verification.</div>`;
   if (b.domain) lines.push(`<b>Origin:</b> ${esc(b.name)}'s systems (${esc(b.domain)}). Your address was in data taken from them.`);
   else lines.push(`<b>Origin:</b> ${esc(b.name)}. This may be a compiled list collected from many sources rather than one company.`);
   if (/combo|collection|compil|scrap|list|dump/i.test(b.name + ' ' + b.details)) lines.push('This looks like a compiled list or scrape, so it probably mixes data from older breaches.');
@@ -352,13 +401,14 @@ function renderEmails() {
         const del = reqs.find(r => r.type === 'deletion');
         const isNew = (e.newOnes || []).includes(b.name);
         return `<div class="breach"><div class="yr">${esc(yearOf(b) || '—')}</div><div>
-          <div class="bt"><b>${esc(b.name)}</b>${b.domain ? `<span class="muted">${esc(b.domain)}</span>` : ''}${isNew ? '<span class="tag bad">New</span>' : ''}<span class="tag ${sv.cls}">${sv.lvl} risk</span>${b.verified ? '<span class="tag">Verified</span>' : ''}${b.records ? `<span class="muted">${b.records.toLocaleString('en-IN')} accounts</span>` : ''}</div>
+          <div class="bt"><b>${esc(b.name)}</b>${isAggregate(b) ? '<span class="tag warn">Compiled / stealer logs</span>' : ''}${b.domain ? `<span class="muted">${esc(b.domain)}</span>` : ''}${isNew ? '<span class="tag bad">New</span>' : ''}<span class="tag ${sv.cls}">${sv.lvl} risk</span>${b.verified ? '<span class="tag">Verified</span>' : ''}${b.records ? `<span class="muted">${b.records.toLocaleString('en-IN')} accounts</span>` : ''}</div>
           ${b.data?.length ? `<div class="tags">${b.data.map(d => `<span class="tag${SEVERE.test(d) ? ' bad' : ''}">${esc(d)}</span>`).join('')}</div>` : ''}
           ${b.details ? `<div class="desc">${esc(b.details.length > 320 ? b.details.slice(0, 320) + '…' : b.details)}</div>` : ''}
           <div class="src">${sourceTrace(b, e.addr)}</div>
           <div class="btns">
-            ${del ? `<button class="btn ghost sm" data-open="${del.id}">Deletion request: ${del.status === 'sent' ? 'sent ' + fmtDate(del.sentAt) : del.status === 'closed' ? 'resolved' : 'draft'}</button>` : `<button class="btn pink sm" data-req="deletion" data-b="${esc(b.name)}" data-e="${esc(e.addr)}">Request deletion</button>`}
-            <button class="btn ghost sm" data-req="certin" data-b="${esc(b.name)}" data-e="${esc(e.addr)}">Report to CERT-In</button>
+            ${isAggregate(b) ? '' : del ? `<button class="btn ghost sm" data-open="${del.id}">Deletion request: ${del.status === 'sent' ? 'sent ' + fmtDate(del.sentAt) : del.status === 'closed' ? 'resolved' : 'draft'}</button>` : `<button class="btn pink sm" data-req="deletion" data-b="${esc(b.name)}" data-e="${esc(e.addr)}">Request deletion</button>`}
+            ${isAggregate(b) ? '' : `<button class="btn ghost sm" data-req="access" data-b="${esc(b.name)}" data-e="${esc(e.addr)}">Ask what they hold</button>
+            <button class="btn ghost sm" data-req="certin" data-b="${esc(b.name)}" data-e="${esc(e.addr)}">Report to CERT-In</button>`}
             ${SEVERE.test((b.data || []).join()) ? `<span class="muted" style="align-self:center">Change this password everywhere you reused it.</span>` : ''}
           </div></div></div>`;
       }).join('') : `<div class="empty">${e.lastScan ? 'No known breaches in the free database. Also check HIBP and add anything it finds by hand.' : ''}</div>`}
@@ -459,9 +509,31 @@ async function checkPassword(pw) {
 function renderSettings() {
   const s = S.settings;
   $('#meName').value = s.name; $('#meCity').value = s.city; $('#mePhone').value = s.phone; $('#cidIn').value = s.clientId;
+  $('#engine').value = ENGINES[s.engine] ? s.engine : 'google';
   $('#autoSend').checked = !!(s.autoSend && s.consentAt);
   $('#consentInfo').textContent = s.autoSend && s.consentAt ? `Allowed on ${fmtDate(s.consentAt)}.${s.clientId ? '' : ' Gmail is not connected yet, so nothing can be sent.'}` : '';
   $('#originHint').textContent = location.origin;
+}
+
+/* ---------- anonymous community counters (no emails or results are sent) ---------- */
+const CNT = 'https://abacus.jasoncameron.dev';
+const NS = 'devikasrc-breachwatch';
+const counts = {};
+async function counter(key, hit) {
+  try {
+    const r = await fetch(`${CNT}/${hit ? 'hit' : 'get'}/${NS}/${key}`);
+    if (!r.ok) return;
+    const v = Number((await r.json()).value); if (Number.isFinite(v)) { counts[key] = v; renderCounts(); }
+  } catch {}
+}
+function renderCounts() {
+  const parts = [['users', 'people use BreachWatch'], ['emails', 'emails checked'], ['requests', 'requests sent']].filter(([k]) => counts[k] != null);
+  const el = $('#community'); el.hidden = !parts.length;
+  el.innerHTML = parts.map(([k, l]) => `<span><b>${counts[k].toLocaleString('en-IN')}</b> ${l}</span>`).join('');
+}
+function initCounts() {
+  let first = false; try { first = !localStorage.getItem('bw.counted'); if (first) localStorage.setItem('bw.counted', '1'); } catch {}
+  counter('users', first); counter('emails'); counter('requests');
 }
 
 /* ---------- routing ---------- */
@@ -481,7 +553,7 @@ $('#addForm').addEventListener('submit', ev => {
   if (!addr) return;
   if (S.emails.some(e => e.addr === addr)) return toast('Already added');
   const e = {addr, breaches: [], lastScan: null, added: Date.now()};
-  S.emails.push(e); $('#emailIn').value = ''; save(); renderAll(); scanEmail(e);
+  S.emails.push(e); counter('emails', true); $('#emailIn').value = ''; save(); renderAll(); scanEmail(e);
 });
 $('#rescanAll').addEventListener('click', async () => {
   for (const e of S.emails) { await scanEmail(e, {quiet: true}); await sleep(1600); }
@@ -525,6 +597,7 @@ $('#pwForm').addEventListener('submit', async ev => {
   $('#pwIn').value = '';
 });
 $('#meForm').addEventListener('submit', ev => { ev.preventDefault(); Object.assign(S.settings, {name: $('#meName').value.trim(), city: $('#meCity').value.trim(), phone: $('#mePhone').value.trim()}); save(); toast('Saved. New letters will use these details.'); });
+$('#engine').addEventListener('change', ev => { S.settings.engine = ev.target.value; save(); toast('Search engine saved'); });
 $('#cidForm').addEventListener('submit', ev => { ev.preventDefault(); S.settings.clientId = $('#cidIn').value.trim(); gTok = null; save(); renderSettings(); toast(S.settings.clientId ? 'Gmail connection saved' : 'Gmail disconnected'); });
 $('#autoSend').addEventListener('change', async ev => {
   if (!ev.target.checked) { S.settings.autoSend = false; S.settings.consentAt = null; save(); renderSettings(); return toast('Automatic sending turned off'); }
@@ -543,7 +616,7 @@ $('#importBtn').addEventListener('click', () => {
 $('#wipeBtn').addEventListener('click', () => openDlg(`<h2>Erase everything?</h2><p>This removes all addresses, breaches, requests and settings from this device. It can't be undone.</p><div class="btns"><button type="button" class="btn danger" id="y">Erase</button><button type="button" class="btn ghost" id="n">Cancel</button></div>`, b => { b.querySelector('#n').onclick = closeDlg; b.querySelector('#y').onclick = () => { S = blank(); save(); closeDlg(); renderAll(); renderSettings(); }; }));
 
 addEventListener('hashchange', route);
-route(); renderAll(); renderSettings();
+route(); renderAll(); renderSettings(); initCounts();
 
 /* re-check on open if last check is older than a day */
 (async () => {
